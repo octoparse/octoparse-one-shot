@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "source": "京东自营 iPhone 商品评论",
+  "subject": "iPhone 18 Pro Max，包含所有容量和颜色",
+  "recordType": "用户评论",
+  "scope": "仅包含京东自营商品；排除配件、翻新机和重复评论",
+  "sort": "评论时间从新到旧",
+  "targetCount": 1000,
+  "fields": ["评论正文", "评分", "评论时间", "商品规格", "商品链接"],
+  "dedupeKeys": ["评论ID"],
+  "outputFormat": "csv",
+  "locale": "zh-CN",
+  "assumptions": ["未指定时间范围", "跨容量和颜色汇总"]
+}

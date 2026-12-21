@@ -1,0 +1,6 @@
+{
+  "name": "octoparse-one-shot-marketplace",
+  "description": "Skills for one-time Octoparse data collection.",
+  "owner": { "name": "Octoparse One Shot contributors" },
+  "plugins": [{ "name": "octoparse-one-shot", "source": "./" }]
+}

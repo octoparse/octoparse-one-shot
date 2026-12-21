@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:octoparse-one-shot:collection-spec:v1",
+  "title": "One-time collection request",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "source", "subject", "recordType", "scope", "sort", "targetCount", "fields"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "source": { "type": "string", "minLength": 1 },
+    "subject": { "type": "string", "minLength": 1 },
+    "recordType": { "type": "string", "minLength": 1 },
+    "scope": { "type": "string", "minLength": 1 },
+    "sort": { "type": "string", "minLength": 1 },
+    "targetCount": { "type": "integer", "minimum": 1 },
+    "fields": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "dedupeKeys": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
+    "outputFormat": { "enum": ["jsonl", "csv"] },
+    "locale": { "type": "string", "minLength": 1 },
+    "assumptions": { "type": "array", "items": { "type": "string" } },
+    "openQuestions": { "type": "array", "items": { "type": "string" } }
+  }
+}
