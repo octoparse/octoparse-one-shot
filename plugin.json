@@ -2,8 +2,30 @@
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "octoparse-one-shot",
   "version": "0.2.0",
-  "description": "Plan, collect, and export a one-time web dataset with Octoparse Cloud Agent.",
-  "author": { "name": "Octoparse One Shot contributors" },
+  "description": "Need product reviews, prices, or business listings? Describe them in chat, and Octoparse collects them into a CSV or JSON file.",
+  "author": { "name": "Octoparse" },
   "license": "MIT",
-  "keywords": ["octoparse", "web-scraping", "dataset", "agent-skills"]
+  "keywords": ["octoparse", "web-scraping", "dataset", "agent-skills"],
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Octoparse One Shot",
+        "shortDescription": "Get web data by describing it",
+        "longDescription": "Need product reviews, prices, or business listings? Tell your agent what to collect and where. Octoparse One Shot clarifies the request, collects the data once, and saves the results as a CSV or JSON file. It reports how many records were actually collected. An Octoparse API key is required to run a collection.",
+        "developerName": "Octoparse",
+        "category": "Productivity",
+        "capabilities": [
+          "Collect reviews, product details, and listings",
+          "Save collected data as CSV or JSON"
+        ],
+        "logo": "./assets/logo.png",
+        "composerIcon": "./assets/composer-icon.png",
+        "defaultPrompt": [
+          "Collect 100 recent reviews from this product page and save them as CSV.",
+          "Find 50 restaurants in Shanghai and export their names, addresses, and websites.",
+          "Collect product names and prices from this page and save them as JSON."
+        ]
+      }
+    }
+  }
 }

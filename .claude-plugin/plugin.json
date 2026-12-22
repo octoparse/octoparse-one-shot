@@ -1,6 +1,6 @@
 {
   "name": "octoparse-one-shot",
   "version": "0.2.0",
-  "description": "Plan, collect, and export a one-time web dataset with Octoparse Cloud Agent.",
-  "author": { "name": "Octoparse One Shot contributors" }
+  "description": "Need product reviews, prices, or business listings? Describe them in chat, and Octoparse collects them into a CSV or JSON file.",
+  "author": { "name": "Octoparse" }
 }

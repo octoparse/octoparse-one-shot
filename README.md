@@ -1,6 +1,12 @@
 # Octoparse One Shot
 
-An unofficial, open-source plugin for Codex CLI and Claude Code that turns a one-time web data request into an Octoparse Cloud Agent `Dataset` task and saves the result locally. It includes four Agent Skills: `plan-collection`, `setup-octoparse`, `collect-once`, and `export-dataset`.
+Need product reviews, prices, or business listings? Describe them in chat, and Octoparse One Shot collects them into a CSV or JSON file. This official open-source plugin works with Codex CLI, Claude Code, and other coding agents. It includes four Agent Skills: `plan-collection`, `setup-octoparse`, `collect-once`, and `export-dataset`.
+
+Try asking:
+
+- “Collect 100 recent reviews from this product page and save them as CSV.”
+- “Find 50 restaurants in Shanghai and export their names, addresses, and websites.”
+- “Collect product names and prices from this page and save them as JSON.”
 
 **Development status:** the workflow and package have offline tests, but a live API smoke run has not yet verified the request and response shapes against an Octoparse account. Review the first live run with a small target before relying on larger collections.
 
@@ -12,16 +18,18 @@ An unofficial, open-source plugin for Codex CLI and Claude Code that turns a one
 
 The plugin uses the standard library at runtime. It does not install packages or collect data during installation.
 
+The marketplace listing uses the official Octoparse icon. See [the brand asset notice](assets/NOTICE.md) for its ownership and license boundary.
+
 ## Install for local agent use
 
-Clone this repository. For Claude Code development, run `claude --plugin-dir /path/to/octoparse-one-shot`; the skill commands include `/octoparse-one-shot:collect-once` and `/octoparse-one-shot:export-dataset`. After publishing the repository to GitHub, users can install from its marketplace:
+Clone this repository. For Claude Code development, run `claude --plugin-dir /path/to/octoparse-one-shot`; the skill commands include `/octoparse-one-shot:collect-once` and `/octoparse-one-shot:export-dataset`. Install from the GitHub marketplace with:
 
 ```sh
-claude plugin marketplace add <owner>/<repo>
+claude plugin marketplace add octoparse/octoparse-one-shot
 claude plugin install octoparse-one-shot@octoparse-one-shot-marketplace
 ```
 
-Codex can add the GitHub marketplace with `codex plugin marketplace add <owner>/<repo>` and install the plugin from the plugin directory. The repository root contains the portable manifest and Codex marketplace entry.
+Codex can add the GitHub marketplace with `codex plugin marketplace add octoparse/octoparse-one-shot` and install the plugin from the plugin directory. The repository root contains the portable manifest and Codex marketplace entry.
 
 ## First use
 
@@ -66,5 +74,3 @@ python3 scripts/validate_repo.py
 ```
 
 CI uses fake API clients and no credentials. A real API smoke run is intentionally manual and should use a small target count.
-
-Octoparse and its marks belong to their respective owners. This project is not affiliated with or endorsed by Octoparse.
