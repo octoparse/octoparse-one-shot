@@ -17,3 +17,5 @@ Use the bundled CLI at `../../scripts/octoparse-one-shot.py`, resolved relative 
 6. Report the actual saved count against `targetCount`, output path, and whether status is `complete`, `partial`, `empty`, or `failed`. A finished execution with fewer records than requested is partial. Never claim that the requested count was met without checking the output.
 
 The CLI prints one JSON object per invocation. It stores run metadata in the private state file and never prints the API key. CSV output is accompanied by canonical JSONL. The task remains in the Octoparse account after this one-time collection.
+
+For a later request to save the cached rows in another format or location, use `export-dataset` with the same state file.

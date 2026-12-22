@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "octoparse-one-shot"
-version = "0.1.0"
-description = "One-time Octoparse Cloud Agent collection for coding agents"
+version = "0.2.0"
+description = "One-time Octoparse Cloud Agent collection and export for coding agents"
 requires-python = ">=3.11"
 license = { text = "MIT" }
 dependencies = []

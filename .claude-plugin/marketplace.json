@@ -1,6 +1,6 @@
 {
   "name": "octoparse-one-shot-marketplace",
-  "description": "Skills for one-time Octoparse data collection.",
+  "description": "Skills for one-time Octoparse data collection and file export.",
   "owner": { "name": "Octoparse One Shot contributors" },
   "plugins": [{ "name": "octoparse-one-shot", "source": "./" }]
 }

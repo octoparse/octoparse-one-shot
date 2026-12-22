@@ -1,6 +1,6 @@
 # Octoparse One Shot
 
-An unofficial, open-source plugin for Codex CLI and Claude Code that turns a one-time web data request into an Octoparse Cloud Agent `Dataset` task and saves the result locally. It includes three Agent Skills: `plan-collection`, `setup-octoparse`, and `collect-once`.
+An unofficial, open-source plugin for Codex CLI and Claude Code that turns a one-time web data request into an Octoparse Cloud Agent `Dataset` task and saves the result locally. It includes four Agent Skills: `plan-collection`, `setup-octoparse`, `collect-once`, and `export-dataset`.
 
 **Development status:** the workflow and package have offline tests, but a live API smoke run has not yet verified the request and response shapes against an Octoparse account. Review the first live run with a small target before relying on larger collections.
 
@@ -14,7 +14,7 @@ The plugin uses the standard library at runtime. It does not install packages or
 
 ## Install for local agent use
 
-Clone this repository. For Claude Code development, run `claude --plugin-dir /path/to/octoparse-one-shot`; the skill command is `/octoparse-one-shot:collect-once`. After publishing the repository to GitHub, users can install from its marketplace:
+Clone this repository. For Claude Code development, run `claude --plugin-dir /path/to/octoparse-one-shot`; the skill commands include `/octoparse-one-shot:collect-once` and `/octoparse-one-shot:export-dataset`. After publishing the repository to GitHub, users can install from its marketplace:
 
 ```sh
 claude plugin marketplace add <owner>/<repo>
@@ -47,6 +47,14 @@ python3 scripts/octoparse-one-shot.py resume --state run.state.json --timeout 18
 ```
 
 When the Agent asks a question, use `reply --state run.state.json --message '...'` and resume. `status` checks once; `cancel` asks Octoparse to stop the task. The CLI prints JSON for Agent callers. An output is `partial` when it contains fewer unique rows than requested. CSV output has an accompanying JSONL file.
+
+To save an existing run in another format or location without another API request, use `export-dataset` or the CLI directly:
+
+```sh
+python3 scripts/octoparse-one-shot.py export --state run.state.json --output .octoparse-one-shot/reviews.json
+```
+
+The output extension selects CSV, JSONL, or JSON. Export uses the completed local page cache, requires no API key, and reports the saved row count. It refuses to replace an existing file unless `--overwrite` is passed. The original run state is unchanged.
 
 One-time means this plugin starts no schedule; the Octoparse task stays in the account. API usage and row limits depend on the account. Current [plan limits](https://docs.octoparse.com/en/ai-assistant/credits-and-plans) include a 100-row single-run cap on Free.
 

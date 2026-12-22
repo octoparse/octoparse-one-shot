@@ -10,7 +10,7 @@ from typing import Any
 
 from .client import ApiError, OctoparseClient, TransportError
 from .credentials import CredentialError, credential_path, load_api_key, save_api_key
-from .export import ExportError
+from .export import ExportError, export_cached
 from .spec import SpecError, load_spec
 from .state import StateError, read_state
 from .workflow import WorkflowError, cancel, refresh, send_reply, start
@@ -32,6 +32,12 @@ def parser() -> argparse.ArgumentParser:
     begin.add_argument("--spec", type=Path, required=True)
     begin.add_argument("--state", type=Path, required=True)
     begin.add_argument("--output", type=Path, required=True)
+    export = commands.add_parser(
+        "export", help="write cached run data to a CSV, JSONL, or JSON file"
+    )
+    export.add_argument("--state", type=Path, required=True)
+    export.add_argument("--output", type=Path, required=True)
+    export.add_argument("--overwrite", action="store_true")
     for name in ("status", "resume", "reply", "cancel"):
         command = commands.add_parser(name)
         command.add_argument("--state", type=Path, required=True)
@@ -67,6 +73,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "auth-clear":
             credential_path().unlink(missing_ok=True)
             _print({"status": "cleared", "message": "Local credential file removed"})
+            return 0
+        if args.command == "export":
+            _print(export_cached(args.state, args.output, overwrite=args.overwrite))
             return 0
         key = load_api_key()
         if not key.strip():

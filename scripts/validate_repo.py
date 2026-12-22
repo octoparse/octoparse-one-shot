@@ -20,7 +20,9 @@ def main() -> int:
     assert portable["version"] == claude["version"]
     assert f'version = "{portable["version"]}"' in project
     paths = list((ROOT / "skills").glob("*/SKILL.md"))
-    assert len(paths) == 3
+    assert {path.parent.name for path in paths} == {
+        "plan-collection", "setup-octoparse", "collect-once", "export-dataset"
+    }
     for path in paths:
         body = path.read_text()
         assert body.startswith("---\n"), path
