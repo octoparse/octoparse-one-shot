@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .client import ApiError
+from .events import history, latest_message
 from .export import download_pages, export_rows
 from .spec import CollectionSpec, load_spec
 from .state import read_state, write_state
@@ -18,6 +19,10 @@ def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> 
     spec = load_spec(spec_path)
     if state_path.exists():
         raise WorkflowError("state file already exists; use resume instead of creating another task")
+    title = " ".join(f"{spec.subject} - {spec.record_type}".split())[:256].rstrip()
+    prompt = spec.prompt()
+    if len(prompt) > 100_000:
+        raise WorkflowError("collection prompt exceeds the Octoparse limit of 100000 characters")
     raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
     state = {
         "stateVersion": 1,
@@ -33,7 +38,7 @@ def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> 
     }
     write_state(state_path, state)
     try:
-        response = client.create_dataset(spec.prompt())
+        response = client.create_dataset(title=title, prompt=prompt)
     except Exception as exc:
         state["status"] = "creation_rejected" if isinstance(exc, ApiError) and exc.status < 500 else "creation_unknown"
         write_state(state_path, state)
@@ -64,8 +69,7 @@ def refresh(client: Any, state_path: Path) -> dict[str, Any]:
     state["agentStage"] = stage
     if stage == "Answered":
         state["status"] = "waiting_for_user"
-        history = client.event_history(state["taskId"])
-        state["agentMessage"] = _latest_message(history)
+        state["agentMessage"] = latest_message(history(client, state["taskId"]))
         write_state(state_path, state)
         return state
     if stage in ("Failed", "Cancelled"):
@@ -143,26 +147,3 @@ def _executions(result: Any) -> list[dict[str, Any]]:
     if not isinstance(items, list) or any(not isinstance(item, dict) for item in items):
         raise WorkflowError("invalid executions list")
     return items
-
-
-def _latest_message(result: Any) -> str | None:
-    if isinstance(result, list):
-        events = result
-    elif isinstance(result, dict):
-        events = result.get("events", result.get("items", []))
-    else:
-        return None
-    if not isinstance(events, list):
-        return None
-    for event in reversed(events):
-        if not isinstance(event, dict):
-            continue
-        if event.get("type") == "TurnStarted":
-            break
-        if event.get("type") == "MessageCompleted":
-            payload = event.get("payload", event)
-            if isinstance(payload, dict):
-                for key in ("content", "text", "message"):
-                    if isinstance(payload.get(key), str):
-                        return payload[key]
-    return None

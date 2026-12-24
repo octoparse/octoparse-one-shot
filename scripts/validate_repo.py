@@ -9,6 +9,9 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from octoparse_one_shot import __version__  # noqa: E402
+from octoparse_one_shot.auth_web import _page  # noqa: E402
+from octoparse_one_shot.credentials import API_KEYS_URL  # noqa: E402
 from octoparse_one_shot.spec import load_spec  # noqa: E402
 
 
@@ -17,14 +20,37 @@ def main() -> int:
     claude = json.loads((ROOT / ".claude-plugin/plugin.json").read_text())
     project = (ROOT / "pyproject.toml").read_text()
     assert portable["name"] == claude["name"] == "octoparse-one-shot"
-    assert portable["version"] == claude["version"]
+    assert portable["version"] == claude["version"] == __version__
+    # Keep setup available through normal prompts without blocking the install dialog.
+    assert "onboardingSkill" not in portable["extensions"]["com.openai"]
+    assert API_KEYS_URL.encode() in _page("zh")
+    assert (ROOT / "src/octoparse_one_shot/auth_probe.py").is_file()
+    setup = (ROOT / "skills/setup-octoparse/SKILL.md").read_text(encoding="utf-8")
+    assert "auth-setup --language" in setup and "--check-network" not in setup
+    assert "checkStatus" in setup and "retryable" in setup
+    assert "(<pageLink>)" in setup and "`browserUrl`" in setup and "(<pagePath>)" not in setup
+    assert "auth-prepare --language" in setup and "auth-finish --session" in setup
+    assert "auth-cancel --session" in setup and "auth-import --language" in setup
+    assert "require_escalated" not in setup
+    collect = (ROOT / "skills/collect-once/SKILL.md").read_text(encoding="utf-8")
+    assert "resume --state <state-file> --stream" in collect
+    assert "--no-stream" in collect and "stderr" in collect
+    for file in ("events.py", "progress.py"):
+        assert (ROOT / "src" / "octoparse_one_shot" / file).is_file()
+    offline = _page("zh", offline={"expires": 0})
+    assert b"connect-src 'none'" in offline and b"fetch(" not in offline
+    assert b"encryptReceipt" in offline and b"{{" not in offline
+    for file in ("auth_receiver.mjs", "JOSE-LICENSE.md"):
+        assert (ROOT / "src" / "octoparse_one_shot" / file).is_file()
+    assert "auth-web --background" not in setup
+    assert "auth-web --chrome --watch" in (ROOT / "scripts/setup-windows.cmd").read_text()
     assert f'version = "{portable["version"]}"' in project
     paths = list((ROOT / "skills").glob("*/SKILL.md"))
     assert {path.parent.name for path in paths} == {
         "plan-collection", "setup-octoparse", "collect-once", "export-dataset"
     }
     for path in paths:
-        body = path.read_text()
+        body = path.read_text(encoding="utf-8")
         assert body.startswith("---\n"), path
         frontmatter = body.split("---\n", 2)[1]
         name = re.search(r"^name: (.+)$", frontmatter, re.MULTILINE)
@@ -44,6 +70,8 @@ def main() -> int:
     assert 0 < len(listing["longDescription"]) <= 4000
     prompts = listing["defaultPrompt"]
     assert 1 <= len(prompts) <= 3 and len(set(prompts)) == len(prompts)
+    assert "api key" in prompts[0].lower() and "check" in prompts[0].lower()
+    assert any("replace" in prompt.lower() for prompt in prompts)
     assert all(0 < len(prompt) <= 128 for prompt in prompts)
     for key in ("logo", "composerIcon"):
         path = (ROOT / listing[key]).resolve()

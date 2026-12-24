@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+{{policy}}
+<meta id="session-token" content="{{session_token}}">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Octoparse One Shot</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#e5efff,transparent 65%),#f6f8fc;color:#17243d;font:15px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px 16px}
+main{width:min(100%,462px);min-width:0}
+article{background:white;border:1px solid #e3e9f4;border-radius:22px;padding:clamp(22px,6vw,38px);box-shadow:0 18px 60px #193d780e,0 3px 8px #193d7808}
+header,.line,footer,.field{display:flex;align-items:center;gap:10px}
+header{font-size:17px;font-weight:650;letter-spacing:-.35px}
+header{flex-wrap:wrap}
+select{margin-left:auto;max-width:108px;padding:5px;border:1px solid #dbe2ed;border-radius:7px;background:white;color:#425575;font:inherit;font-size:13px}
+h1:focus{outline:none}
+.line,.row{flex-wrap:wrap}
+article{overflow-wrap:anywhere}
+header img{width:36px}
+header span{font-size:13px;color:#64728a;border-left:1px solid #d5dbe5;padding-left:10px;font-weight:500}
+h1{font-size:26px;line-height:1.3;letter-spacing:-.6px;margin:28px 0 8px}
+p{margin:0;color:#5c6981}
+.line{justify-content:space-between;font-size:14px;margin:26px 0 8px}
+label{font-weight:600}
+a{color:#005bdc;text-decoration:none}
+a:hover{text-decoration:underline}
+.field,code{border:1px solid #cdd6e3;border-radius:10px;padding:0 12px;min-height:48px}
+.field:focus-within{border-color:#0063eb;box-shadow:0 0 0 3px #0063eb19}
+#key,button{font:inherit;color:inherit}
+#key{width:100%;min-width:0;outline:0;border:none;padding:10px 0;resize:none;white-space:pre;overflow:hidden}
+#key::placeholder{color:#8390a5;-webkit-text-security:none}
+textarea#key:not(.visible){-webkit-text-security:disc}
+button{cursor:pointer;border:0;background:transparent;font-weight:550;padding:10px;color:#53617a}
+button:hover{color:#005bdb}
+button:disabled{cursor:wait;opacity:.65}
+#eye{padding:5px;display:flex}
+#hint{font-size:13px;margin-top:6px}
+button.action{border-radius:10px;background:#005bdc;color:white;width:100%;margin-top:22px;padding:12px}
+button.action:hover{background:#004cb9}
+.row{display:flex;justify-content:center;gap:14px;margin-top:8px}
+.danger,#error{color:#bc3244}
+button.action.danger{background:#bc3244}
+code{display:block;padding:12px 15px;background:#f6f8fc;margin:20px 0 0}
+#error{font-size:14px;margin-top:12px}
+footer{margin:17px auto 0;color:#64728a;font-size:13px;justify-content:center}
+svg{flex:none}
+[hidden],#error:empty{display:none!important}
+@media(max-width:390px){header span{display:none}.row{gap:2px}}
+</style>
+<main>
+<article>
+  <header><img src="data:image/png;base64,{{logo}}" alt="">Octoparse<span>One Shot</span><select id="language" aria-label="Language"></select></header>
+  <h1 id="heading" tabindex="-1">Octoparse API Key</h1>
+  <p id="detail"></p>
+  <code id="masked" hidden></code>
+  <section id="form" aria-labelledby="heading" hidden>
+    <div id="fields" hidden>
+      <div class="line">
+        <label for="key" id="label">API Key</label>
+        <a href="{{keys_url}}" target="_blank" rel="noopener noreferrer" id="get"></a>
+      </div>
+      <div class="field">
+        <textarea id="key" rows="1" autocomplete="off" autocapitalize="none" autocorrect="off"
+                  spellcheck="false" translate="no" maxlength="4096" aria-describedby="hint error" required></textarea>
+        <button type="button" id="eye" aria-pressed="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+            <path id="slash" d="M3 3L21 21" visibility="hidden"/>
+          </svg>
+        </button>
+      </div>
+      <p id="hint"></p>
+    </div>
+    <p id="error" role="alert"></p>
+    <button type="button" class="action" id="primary"></button>
+    <div class="row">
+      <button type="button" id="remove" class="danger" hidden></button>
+      <button type="button" id="cancel"></button>
+    </div>
+  </section>
+</article>
+<footer id="foot" hidden>
+  <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+  </svg>
+  <span id="clock"></span>
+</footer>
+<noscript>Enable JavaScript and restart setup.</noscript>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const messages = {{messages}};
+const language = $("language");
+for (const [code, copy] of Object.entries(messages)) {
+  language.add(new Option(copy.language,code));
+}
+language.value = "{{language}}";
+let token = $("session-token").content || location.hash.slice(1);
+$("session-token").remove();
+let cancelOnClose = false;
+if (location.hash) history.replaceState(null,"",location.pathname);
+const logo = document.querySelector("header img");
+if (!logo.src.split(",")[1]) logo.remove();
+const actions = {empty:"save",configured:"replace",replace:"change",disconnect:"confirm"};
+const primary = $("primary");
+let key = $("key");
+// Avoid login-field handling in Edge. Fall back to a password input if masking is unavailable.
+if (getComputedStyle(key).getPropertyValue("-webkit-text-security") !== "disc") {
+  const fallback = document.createElement("input");
+  fallback.type = "password";
+  for (const attr of key.attributes) {
+    if (attr.name !== "rows") fallback.setAttribute(attr.name,attr.value);
+  }
+  key.replaceWith(fallback);
+  key = fallback;
+}
+let view, timer, until, busy = false, error = "";
+function tick() {
+  const left = Math.ceil((until - Date.now()) / 1000);
+  if (left <= 0) return display("expired");
+  $("clock").textContent = messages[language.value].clock + " " +
+    Math.floor(left / 60) + ":" + String(left % 60).padStart(2,"0");
+}
+function render() {
+  const copy = messages[language.value];
+  document.documentElement.lang = language.value;
+  $("heading").textContent = copy[view];
+  $("detail").textContent = copy[view + "Text"];
+  $("get").textContent = copy.get + " ↗";
+  $("hint").textContent = copy.pasteHint;
+  $("remove").textContent = copy.remove;
+  $("label").textContent = view === "replace" ? copy.newKey : copy.label;
+  key.placeholder = copy.placeholder;
+  $("error").textContent = error ? copy[error === "storage" ? "storageText" : error] : "";
+  primary.textContent = busy ? (view === "disconnect" ? copy.removing : copy.busy) : copy[actions[view]] || "";
+  $("cancel").textContent = view === "disconnect" ? copy.back : copy.cancel;
+  reveal($("eye").getAttribute("aria-pressed") === "true");
+}
+language.onchange = () => {
+  if (view) render();
+  if (timer) tick();
+};
+function reveal(show) {
+  const copy = messages[language.value];
+  if (key.tagName === "TEXTAREA") {
+    key.classList.toggle("visible",show);
+  } else {
+    key.type = show ? "text" : "password";
+  }
+  $("eye").setAttribute("aria-pressed",String(show));
+  $("eye").setAttribute("aria-label",show ? copy.hide : copy.show);
+  $("slash").setAttribute("visibility",show ? "visible" : "hidden");
+}
+function display(next) {
+  view = next;
+  const editing = next === "empty" || next === "replace";
+  $("masked").hidden = $("remove").hidden = next !== "configured";
+  $("form").hidden = $("foot").hidden = !actions[next];
+  $("fields").hidden = key.disabled = !editing;
+  error = key.value = "";
+  reveal(false);
+  primary.classList.toggle("danger",next === "disconnect");
+  primary.disabled = busy = $("cancel").disabled = false;
+  if (!actions[next]) {
+    clearInterval(timer);
+    timer = null;
+    token = "";
+    $("masked").textContent = "";
+  }
+  render();
+  if (!editing) $("heading").focus();
+}
+{{actions_js}}
+</script>
+</html>

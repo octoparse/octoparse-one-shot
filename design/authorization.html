@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Octoparse One Shot · 连接体验原型</title>
+<link rel="icon" href="../assets/composer-icon.png">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f6fa;color:#1b2940;font:15px/1.7 system-ui,"Microsoft YaHei",sans-serif}
+main{width:min(960px,94%);margin:clamp(18px,6vh,70px) auto}
+header,nav,.buttons,.bar,.brand{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.bar{justify-content:space-between}
+header{margin:0 2px 24px}.brand{font-size:17px;letter-spacing:-.4px}
+small,aside,p{color:#53657e}small{font-size:13px}
+nav{padding:4px;border-radius:12px;background:#e5ebf3;gap:2px}
+button,select{font:inherit;border-radius:9px;background:white;color:inherit;border:1px solid #d1dbe7;padding:8px 15px;cursor:pointer}
+button:hover{border-color:#2563eb;color:#1749be}
+button:focus-visible,select:focus-visible{outline:3px solid #779bf4;outline-offset:2px}
+button.primary{background:#2255cf;color:#fff;border-color:transparent}
+button.primary:hover{background:#1743ae}
+nav button{font-size:14px;border:0;padding:6px 15px;background:transparent}
+nav button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #1b325412}
+.panel{background:white;border:1px solid #dce4ee;border-radius:19px;box-shadow:0 10px 38px #15356d08;overflow:hidden}
+.bar{padding:15px 22px;border-bottom:1px solid #e6edf5;font-size:14px}
+.tag{font-size:13px;font-weight:600;color:#194eb3;background:#edf4ff;padding:4px 11px;border-radius:18px}
+select{padding:5px 9px;font-size:14px}
+.stage{max-width:702px;padding:clamp(24px,5vw,54px) 24px;margin:auto;min-height:375px}
+h1{font-size:clamp(22px,3vw,27px);line-height:1.4;margin:16px 0 12px;letter-spacing:-.6px}
+.bubble{width:fit-content;max-width:95%;margin:0 0 30px auto;padding:10px 19px;border-radius:19px 19px 3px 19px;background:#eaf2ff}
+.buttons{margin-top:26px}
+.notice{margin:19px 0 0;padding:12px 16px;border-left:3px solid #c99224;background:#fff9ed;color:#815509;border-radius:0 8px 8px 0}
+.ok{color:#076a4a;background:#e6f8ef;border-radius:10px;padding:10px 16px;margin-top:16px}
+aside{font-size:13px;padding:16px 24px;background:#fbfcfe;border-top:1px solid #e6edf5}
+.field{padding:13px 16px;background:#f6f8fc;border:1px solid #dae3ef;border-radius:10px;letter-spacing:2px}
+code{font-family:Consolas,monospace;overflow-wrap:anywhere}
+pre{font:14px/1.85 Consolas,monospace;color:#e3eeff;background:#142037;white-space:pre-wrap;overflow-wrap:anywhere;padding:20px;border-radius:11px}
+pre b{color:#a6e8cc}
+footer{text-align:center;margin:20px auto;font-size:13px;color:#61728b}
+@media(max-width:610px){nav{width:100%}nav button{flex:1;padding:6px 0}.bar{padding:12px}.stage{padding:24px 18px}.buttons button{width:100%}}
+</style>
+<main>
+<header><div class="brand"><img width="33" height="33" src="../assets/composer-icon.png" alt=""><strong>Octoparse One Shot</strong></div>
+<nav aria-label="使用环境"><button data-mode="chat">对话</button><button data-mode="term">CLI / SSH</button><button data-mode="ci">CI</button></nav></header>
+<div class="panel">
+<div class="bar"><strong id="label"></strong><select id="scenario" aria-label="模拟场景"></select></div>
+<section class="stage" id="scene" aria-live="polite"></section>
+<aside id="note"></aside>
+</div>
+<footer>交互原型 · 所有结果均为模拟，不接收密钥、不写文件、不调用 API。</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const cases={chat:{replace:"更换密钥",first:"首次连接",ready:"已连接",blocked:"不支持本地页面",offline:"网络不可用",env:"环境变量生效"},term:{win:"Windows PowerShell",ssh:"SSH / Linux / macOS",pipe:"代理没有交互终端"},ci:{injected:"已注入密钥",missing:"未注入密钥"}};
+let mode,route;
+const action=(name,title,primary=false)=>'<button data-step="'+name+'" class="'+(primary?'primary':'')+'">'+title+'</button>';
+const main=(name,title)=>action(name,title,true);
+const info=text=>'<div class="notice">'+text+'</div>';
+const ok=text=>'<div class="ok">'+text+'</div>';
+const begin=()=>action("start","重新演示");
+function setMode(key){
+  mode=key;
+  document.querySelectorAll("nav button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.mode===key));
+  el("scenario").innerHTML=Object.entries(cases[key]).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join("");
+  draw("start");
+}
+function draw(step){
+  route=el("scenario").value;
+  const first=route==="first",replace=route==="replace",ssh=route==="ssh";
+  const back=action("start","返回");
+  const note="整个流程无需启动桌面程序或监听本机端口。实际入口取决于客户端支持的能力。";
+  function show(label,title,body,buttons,tip=note,prefix=""){
+    el("label").textContent=label;el("note").textContent=tip;
+    el("scene").innerHTML=prefix+'<h1>'+title+'</h1>'+body+'<div class="buttons">'+buttons+'</div>';
+  }
+  const chat=(title,body,buttons,prompt)=>show("对话 · Octoparse",title,body,buttons,note,'<div class="bubble">'+prompt+'</div>');
+  const replaceTip=replace?"验证通过后才会替换原密钥。":"验证通过后即可继续采集。";
+  const terminal=action("terminal","改用终端");
+  if(step==="terminal"||step==="verify"||mode==="term"){
+    const cmd=(ssh?"python3":"py -3")+" scripts/octoparse-one-shot.py ";
+    if(route==="pipe")return show("CLI · 输入受限","当前代理没有交互终端","<p>请在实际运行采集的主机上打开自己的终端。密钥只填入隐藏提示，避免进入命令历史。</p>",main("userShell","查看终端步骤")+action("ci","查看 CI 方式"),"普通聊天回复无法代替私密输入管道。");
+    const verified=step==="verify";
+    return show(ssh?"SSH · 远端终端":"CLI · PowerShell",verified?"密钥已验证并保存":"在自己的终端中输入密钥",
+      "<p>在插件目录执行下方命令。看到输入提示后粘贴密钥并按回车，输入内容不会显示。</p><pre>"+cmd+"auth-import\nOctoparse API key (input hidden): "+(verified?'\n<b>{"status":"ready"}</b>\n'+cmd+'doctor\n<b>{"status":"ready"}</b>':"▏")+"</pre>",
+      verified?begin():main("verify","模拟输入并验证")+(mode==="chat"?back:""),
+      "此路径使用已有命令。密钥以明文保存在执行命令的主机上，SSH 会话使用远端配置。");
+  }
+  if(mode==="ci"){
+    const missing=route==="missing";
+    return show("CI · 非交互运行",missing?"缺少运行时凭证":"凭证来自运行环境",
+      "<p>由 CI 的密钥管理器注入 <code>OCTOPARSE_API_KEY</code>。任务启动前执行只读检查。</p><pre>python3 scripts/octoparse-one-shot.py doctor\n"+(missing?'{"status":"needs_auth"}\nexit 2':'<b>{"status":"ready"}</b>\nexit 0')+"</pre>"+(missing?info("停止任务，修正凭证配置后重新检查。"):ok("可以开始采集，无需保存本地文件。")),
+      main("toggle",missing?"模拟注入凭证":"模拟缺少凭证"),"JSON 仅展示状态字段。CI 不弹窗、不等待人工输入、不输出密钥。");
+  }
+  if(step==="form")return show("本地设置页 · 第 1 步，共 2 步",first?"连接 Octoparse":"更换 API Key",
+    "<p>这是离线页面。填写密钥后，将加密回执保存到指定目录。</p><small>示例密钥 · 仅供演示</small><div class='field'>•••• •••• •••• ••••</div><p>"+replaceTip+"</p>",
+    main("saved","模拟保存加密回执")+back,"离线页面不验证密钥。回执仅供当前会话使用，演示不会生成文件。");
+  if(step==="saved")return show("本地设置页 · 第 2 步，共 2 步","已保存，等待验证",
+    "<p>请回到原对话，回复「已保存」。无需上传回执或发送 API Key。</p>"+info("本次操作尚未完成，回执有效期为 10 分钟。"),
+    main("success","回到对话并回复「已保存」")+action("bad","模拟密钥无效")+action("expired","模拟回执过期"),
+    "插件只检查本次约定的本地文件。确认来源和有效期后，使用已有 API 验证。");
+  if(step==="success")return chat(first?"已连接 Octoparse":"已更换 API Key",ok("Octoparse 已接受新密钥，已保存到本机。")+"<p>后续会话可以复用此连接。</p>",begin(),"已保存");
+  if(step==="bad"||step==="expired")return chat(step==="bad"?"Octoparse 未接受新密钥":"回执已过期",info((replace?"仍使用原密钥。":"未保存密钥。")+"请重新生成回执。"),main("form","重新设置")+terminal,"已保存");
+  if(route==="offline")return chat("暂时无法验证连接","<p>原密钥已保留。你可以重新检查，无需再次输入。也可以先离线设置新密钥，联网验证通过后才会替换。</p>",main("retry","重新检查")+action("change","设置 API Key"),"检查连接并在需要时设置密钥");
+  if(route==="ready")return chat("连接正常",ok("已有可用密钥，无需重新设置。"),action("change","更换密钥"),"检查我的连接");
+  if(route==="env")return chat("密钥由环境变量提供","<p>请在原凭证管理器中更换 OCTOPARSE_API_KEY，重启会话后检查连接。修改本地文件不会改变当前连接。</p>",main("retry","模拟重启后检查"),"更换 API Key");
+  if(route==="blocked")return chat("请使用终端的隐藏输入","<p>当前客户端无法打开离线设置页。无需授予桌面权限，也不要在聊天中粘贴密钥。</p>",main("terminal","查看终端命令"),"更新插件的 API Key");
+  return chat(first?"先连接 Octoparse":"更换 Octoparse API Key","<p>在本地设置页填写新密钥，保存后回到这里回复「已保存」。"+replaceTip+"</p>",main("form","打开本地设置页")+terminal,first?"帮我采集商品评论":"更新插件的 API Key");
+}
+el("scenario").onchange=()=>draw("start");
+document.addEventListener("click",event=>{
+ const {mode:key,step}=event.target.dataset;
+ if(key)return setMode(key);
+ if(!step)return;
+ if(step==="ci")return setMode("ci");
+ const redirect={userShell:"win",retry:"ready",change:"replace",toggle:route==="missing"?"injected":"missing"};
+ if(redirect[step]){el("scenario").value=redirect[step];return draw("start")}
+ draw(step);
+});
+setMode("chat");
+</script>
+</html>

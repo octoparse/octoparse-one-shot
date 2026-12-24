@@ -33,7 +33,9 @@ class FakeClient:
         ]
         self.offsets = []
 
-    def create_dataset(self, message):
+    def create_dataset(self, title, prompt):
+        self.title = title
+        self.prompt = prompt
         self.creates += 1
         return {"taskId": "task-1", "turnId": "turn-1"}
 
@@ -97,8 +99,23 @@ class WorkflowTests(unittest.TestCase):
         start(self.client, self.spec_path, self.state_path, self.output_path)
         self.assertEqual(refresh(self.client, self.state_path)["status"], "partial")
 
+    def test_title_limit_preserves_full_prompt(self):
+        subject = "商品" * 150
+        self.spec_path.write_text(json.dumps(dict(SPEC, subject=subject)), encoding="utf-8")
+        start(self.client, self.spec_path, self.state_path, self.output_path)
+        self.assertEqual(self.client.title, subject[:256])
+        self.assertIn(subject, self.client.prompt)
+        self.assertIn("Target: 2 distinct valid records", self.client.prompt)
+
+    def test_oversized_prompt_stops_before_creating_state(self):
+        self.spec_path.write_text(json.dumps(dict(SPEC, scope="x" * 100000)), encoding="utf-8")
+        with self.assertRaisesRegex(WorkflowError, "100000"):
+            start(self.client, self.spec_path, self.state_path, self.output_path)
+        self.assertFalse(self.state_path.exists())
+        self.assertEqual(self.client.creates, 0)
+
     def test_unknown_creation_outcome_prevents_duplicate_post(self):
-        def fail(_message):
+        def fail(title, prompt):
             raise TimeoutError("lost response")
 
         self.client.create_dataset = fail

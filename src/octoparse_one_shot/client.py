@@ -1,14 +1,20 @@
 """Narrow Octoparse API v2 transport with no third-party dependencies."""
 
+from collections.abc import Iterator
+from concurrent.futures import Future, TimeoutError as FutureTimeout
+from http.client import HTTPException
 import json
+from threading import Event, Thread
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, quote
 from urllib.request import Request, urlopen
 
+from .events import parse_events, valid_id
 
 BASE_URL = "https://openapi.octoparse.com"
+AUTH_TIMEOUT = 5
 
 
 class ApiError(RuntimeError):
@@ -33,7 +39,7 @@ class OctoparseClient:
 
     def request(
         self, method: str, path: str, *, body: dict[str, Any] | None = None,
-        params: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None, timeout: float = 30, retry_get: bool = True,
     ) -> Any:
         url = BASE_URL + path
         if params:
@@ -47,10 +53,10 @@ class OctoparseClient:
         if payload is not None:
             headers["Content-Type"] = "application/json"
         request = Request(url, data=payload, headers=headers, method=method)
-        attempts = 3 if method == "GET" else 1
+        attempts = 3 if method == "GET" and retry_get else 1
         for attempt in range(attempts):
             try:
-                with urlopen(request, timeout=30) as response:
+                with urlopen(request, timeout=timeout) as response:
                     raw = response.read()
                     status = response.status
             except HTTPError as exc:
@@ -83,10 +89,32 @@ class OctoparseClient:
         raise AssertionError("unreachable")
 
     def check_auth(self) -> None:
-        self.request("GET", "/v2/tasks", params={"pageSize": 1})
+        # A socket timeout alone does not bound DNS resolution or a slow response.
+        # Only the read-only GET runs here. The caller owns all credential writes.
+        checked: Future[None] = Future()
 
-    def create_dataset(self, message: str) -> dict[str, Any]:
-        return self.request("POST", "/v2/tasks/cloud-agent", body={"mode": "Dataset", "message": message})
+        def probe() -> None:
+            try:
+                self.request("GET", "/v2/tasks", params={"pageSize": 1},
+                             timeout=AUTH_TIMEOUT, retry_get=False)
+            except Exception as exc:
+                checked.set_exception(exc)
+            else:
+                checked.set_result(None)
+
+        Thread(target=probe, daemon=True).start()
+        try:
+            checked.result(timeout=AUTH_TIMEOUT)
+        except FutureTimeout:
+            raise TransportError("Octoparse connection check timed out") from None
+        except (OSError, HTTPException):
+            raise TransportError("Octoparse connection check failed") from None
+
+    def create_dataset(self, title: str, prompt: str) -> dict[str, Any]:
+        return self.request(
+            "POST", "/v2/tasks/cloud-agent",
+            body={"mode": "Dataset", "title": title, "prompt": prompt},
+        )
 
     def status(self, task_id: str) -> dict[str, Any]:
         return self.request("GET", f"/v2/tasks/{_segment(task_id)}/cloud-agent/status")
@@ -94,12 +122,39 @@ class OctoparseClient:
     def executions(self, task_id: str) -> Any:
         return self.request("GET", f"/v2/tasks/{_segment(task_id)}/cloud-agent/executions")
 
-    def event_history(self, task_id: str) -> Any:
-        return self.request("GET", f"/v2/tasks/{_segment(task_id)}/cloud-agent/events/history")
+    def event_history(self, task_id: str, *, after: str | None = None) -> Any:
+        params = {"limit": 2000}
+        if after:
+            params["after"] = after
+        return self.request("GET", f"/v2/tasks/{_segment(task_id)}/cloud-agent/events/history",
+                            params=params)
+
+    def stream_events(self, task_id: str, last_event_id: str | None = None,
+                      *, stop: Event | None = None) -> Iterator[dict]:
+        """One connection. The progress reader owns reconnects and checkpoints."""
+        url = BASE_URL + f"/v2/tasks/{_segment(task_id)}/cloud-agent/events"
+        request = Request(url, headers={"Accept": "text/event-stream", "Accept-Language": self.locale})
+        request.add_unredirected_header("x-api-key", self.api_key)
+        if last_event_id:
+            if not valid_id(last_event_id):
+                raise ValueError("Invalid event cursor")
+            request.add_unredirected_header("Last-Event-ID", last_event_id)
+        try:
+            # Heartbeats are expected every ten seconds.
+            with urlopen(request, timeout=25) as response:
+                mime = response.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                if mime != "text/event-stream":
+                    raise TransportError("Unexpected event stream response")
+                yield from parse_events(response, stop)
+        except HTTPError as exc:
+            exc.close()
+            raise ApiError(exc.code, "StreamUnavailable", "Event stream unavailable") from None
+        except (OSError, HTTPException, ValueError):
+            raise TransportError("Event stream interrupted") from None
 
     def reply(self, task_id: str, message: str) -> Any:
         return self.request(
-            "POST", f"/v2/tasks/{_segment(task_id)}/cloud-agent/turns", body={"message": message}
+            "POST", f"/v2/tasks/{_segment(task_id)}/cloud-agent/turns", body={"prompt": message}
         )
 
     def cancel(self, task_id: str) -> Any:

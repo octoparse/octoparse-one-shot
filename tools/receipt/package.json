@@ -1,0 +1,9 @@
+{
+  "name": "octoparse-receipt-build",
+  "private": true,
+  "scripts": {
+    "build": "esbuild browser.mjs --bundle --platform=browser --target=es2022 --outfile=../../src/octoparse_one_shot/auth_encrypt.js && esbuild receiver.mjs --bundle --platform=node --target=node22 --format=esm --outfile=../../src/octoparse_one_shot/auth_receiver.mjs"
+  },
+  "dependencies": {"jose": "6.3.1"},
+  "devDependencies": {"esbuild": "0.28.2"}
+}

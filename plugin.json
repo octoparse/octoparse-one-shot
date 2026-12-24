@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "octoparse-one-shot",
-  "version": "0.2.0",
+  "version": "0.5.1",
   "description": "Need product reviews, prices, or business listings? Describe them in chat, and Octoparse collects them into a CSV or JSON file.",
   "author": { "name": "Octoparse" },
   "license": "MIT",
@@ -21,9 +21,9 @@
         "logo": "./assets/logo.png",
         "composerIcon": "./assets/composer-icon.png",
         "defaultPrompt": [
-          "Collect 100 recent reviews from this product page and save them as CSV.",
-          "Find 50 restaurants in Shanghai and export their names, addresses, and websites.",
-          "Collect product names and prices from this page and save them as JSON."
+          "Check my Octoparse API key once. If needed, offer offline setup or a recheck.",
+          "Open the offline setup page to replace my Octoparse API key.",
+          "Collect 100 recent reviews from this product page and save them as CSV."
         ]
       }
     }

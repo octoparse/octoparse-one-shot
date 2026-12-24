@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "octoparse-one-shot"
-version = "0.2.0"
+version = "0.5.1"
 description = "Need reviews, prices, or listings? Describe them in chat and get a CSV or JSON file"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -15,6 +15,9 @@ octoparse-one-shot = "octoparse_one_shot.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+octoparse_one_shot = ["auth.html", "auth_locales.json", "auth_*.js", "auth_receiver.mjs", "JOSE-LICENSE.md"]
 
 [tool.ruff]
 line-length = 100
