@@ -33,9 +33,16 @@ def main() -> int:
     assert "auth-cancel --session" in setup and "auth-import --language" in setup
     assert "require_escalated" not in setup
     collect = (ROOT / "skills/collect-once/SKILL.md").read_text(encoding="utf-8")
-    assert "resume --state <state-file> --stream" in collect
+    assert "resume --state <state-file> --stream --preview" in collect
     assert "--no-stream" in collect and "stderr" in collect
-    for file in ("events.py", "progress.py"):
+    assert "--confirm-proxy-fees" in collect and "--no-proxy" in collect
+    assert "steer --state" in collect and "turns --state" in collect
+    assert "proxy_advice" in collect and "--no-proxy-advice" in collect
+    export = (ROOT / "skills/export-dataset/SKILL.md").read_text(encoding="utf-8")
+    for body in (collect, export):
+        assert "view --task-id" in body and "view --state" in body
+        assert "export --task-id" in body and "exportStatus" in body
+    for file in ("events.py", "progress.py", "preview.py", "turns.py", "advice.py"):
         assert (ROOT / "src" / "octoparse_one_shot" / file).is_file()
     offline = _page("zh", offline={"expires": 0})
     assert b"connect-src 'none'" in offline and b"fetch(" not in offline

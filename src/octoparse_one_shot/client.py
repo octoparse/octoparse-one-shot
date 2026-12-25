@@ -110,10 +110,18 @@ class OctoparseClient:
         except (OSError, HTTPException):
             raise TransportError("Octoparse connection check failed") from None
 
-    def create_dataset(self, title: str, prompt: str) -> dict[str, Any]:
+    def locations(self) -> Any:
+        return self.request("GET", "/v2/tasks/cloud-agent/locations")
+
+    def turns(self, task_id: str) -> Any:
+        return self.request("GET", f"/v2/tasks/{_segment(task_id)}/cloud-agent/turns")
+
+    def create_dataset(self, title: str, prompt: str, *, country: str | None = None) -> dict[str, Any]:
+        body = {"mode": "Dataset", "title": title, "prompt": prompt}
+        if country:
+            body["country"] = country
         return self.request(
-            "POST", "/v2/tasks/cloud-agent",
-            body={"mode": "Dataset", "title": title, "prompt": prompt},
+            "POST", "/v2/tasks/cloud-agent", body=body,
         )
 
     def status(self, task_id: str) -> dict[str, Any]:
@@ -152,18 +160,26 @@ class OctoparseClient:
         except (OSError, HTTPException, ValueError):
             raise TransportError("Event stream interrupted") from None
 
-    def reply(self, task_id: str, message: str) -> Any:
+    def reply(self, task_id: str, message: str, *, country: str | None = None) -> Any:
+        body = {"prompt": message}
+        if country:
+            body["country"] = country
         return self.request(
-            "POST", f"/v2/tasks/{_segment(task_id)}/cloud-agent/turns", body={"prompt": message}
+            "POST", f"/v2/tasks/{_segment(task_id)}/cloud-agent/turns", body=body
         )
 
     def cancel(self, task_id: str) -> Any:
         return self.request("POST", f"/v2/tasks/{_segment(task_id)}/cloud-agent/cancel")
 
-    def data(self, task_id: str, lot_no: str, offset: int, size: int = 500) -> dict[str, Any]:
+    def data(self, task_id: str, lot_no: str | None, offset: int, size: int = 500) -> dict[str, Any]:
+        params = {"offset": offset, "size": size}
+        if lot_no is not None:
+            if not str(lot_no).strip():
+                raise ValueError("invalid data lot")
+            params["lotNo"] = lot_no
         return self.request(
             "GET", f"/v2/tasks/{_segment(task_id)}/data",
-            params={"lotNo": lot_no, "offset": offset, "size": size},
+            params=params,
         )
 
 

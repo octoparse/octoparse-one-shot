@@ -23,13 +23,14 @@ class CollectionSpec:
     output_format: str
     locale: str
     assumptions: tuple[str, ...]
+    local_view_country: str | None = None
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "CollectionSpec":
         allowed = {
             "schemaVersion", "source", "subject", "recordType", "scope", "sort",
             "targetCount", "fields", "dedupeKeys", "outputFormat", "locale",
-            "assumptions", "openQuestions",
+            "assumptions", "openQuestions", "localViewCountry",
         }
         if unknown := set(raw) - allowed:
             raise SpecError(f"unknown spec fields: {', '.join(sorted(unknown))}")
@@ -52,6 +53,11 @@ class CollectionSpec:
         if not isinstance(locale, str) or not locale.strip():
             raise SpecError("locale must be a non-empty string")
         assumptions = _strings(raw.get("assumptions", []), "assumptions")
+        market = raw.get("localViewCountry")
+        if "localViewCountry" in raw and not (
+            isinstance(market, str) and market.isascii() and market.isalpha() and len(market) == 2
+        ):
+            raise SpecError("localViewCountry must be a two-letter country code")
         return cls(
             source=raw["source"].strip(),
             subject=raw["subject"].strip(),
@@ -64,6 +70,7 @@ class CollectionSpec:
             output_format=fmt,
             locale=locale.strip(),
             assumptions=assumptions,
+            local_view_country=market.upper() if market else None,
         )
 
     def prompt(self) -> str:

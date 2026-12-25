@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.9.0
+
+- Recover available rows on failure, cancellation or an empty final lot. Keep the remote outcome, target and actual saved counts visible alongside the files.
+- Write downloaded pages on interrupted exports and resume from the saved offset.
+- Export a task's raw records by ID without a local state file, including records from older failed runs.
+
+## 0.8.0
+
+- Inspect existing data by task ID or active run without changing the task or waiting for export. Explicit views work after the ten-row automatic preview freezes.
+- Match unambiguous company column names in automatic samples and CSV files. Preserve original JSON keys and deduplication rules.
+- Keep automatic progress quiet when the reported count has not changed.
+
+## 0.7.2
+
+- Offer optional proxy advice for target-site HTTP 403 responses and CAPTCHAs. Keep Octoparse service errors separate and retain the existing fee confirmation.
+
+## 0.7.1
+
+- Suggest an optional paid proxy for region-dependent results or explicit regional access restrictions. Keep the default network unchanged and respect a task-level opt-out.
+
+## 0.7.0
+
+- Send instructions to a running task, add fields and explicitly revise a target without replacing the existing monitor.
+- List available proxy locations. Require country-specific consent to extra traffic charges before enabling or switching a proxy. Support disabling the proxy on a later turn.
+- Track message delivery separately from execution progress and reconcile uncertain submissions without automatic POST retries.
+
+## 0.6.1
+
+- Keep the first 10 distinct displayable rows fixed across waits and data lots. Report only changes in the collected count after that. Export still uses the original target.
+
+## 0.6.0
+
+- Show small samples of public dataset rows in chat as they become available. CLI users can enable this with `resume --preview`.
+- Resume previews with an independent per-lot cursor. Preserve normal status checks, final export and stdout even when live data is unavailable.
+
 ## 0.5.1
 
 - Explain quiet periods during custom scraper development. Guide agents to keep following the same task across local timeouts until the outcome is known or input is needed.

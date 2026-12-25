@@ -17,6 +17,10 @@
     "dedupeKeys": { "type": "array", "uniqueItems": true, "items": { "type": "string", "minLength": 1 } },
     "outputFormat": { "enum": ["jsonl", "csv"] },
     "locale": { "type": "string", "minLength": 1 },
+    "localViewCountry": {
+      "type": "string", "pattern": "^[A-Za-z]{2}$",
+      "description": "Optional market for a requested local view, such as region-specific price or stock. Advisory only. Never enables or authorizes a paid proxy."
+    },
     "assumptions": { "type": "array", "items": { "type": "string" } },
     "openQuestions": { "type": "array", "items": { "type": "string" } }
   }

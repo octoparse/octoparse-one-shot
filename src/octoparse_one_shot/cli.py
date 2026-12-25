@@ -9,19 +9,33 @@ import sys
 import warnings
 from typing import Any
 
+from .advice import planning_advice, report_outcome
 from .client import ApiError, OctoparseClient, TransportError
 from .credentials import (
     API_KEYS_URL, CredentialError, clear_api_key, environment_key, load_api_key,
     normalize_key, save_api_key,
 )
-from .export import ExportError, export_cached
+from .export import ExportError, export_cached, export_task
+from .preview import view_data
 from .progress import resume
 from .spec import SpecError, load_spec
 from .state import StateError, read_state
+from .turns import ProxyConfirmation, delivery_log, locations
 from .workflow import WorkflowError, cancel, refresh, send_reply, start
 
 
 PRICING_URL = "https://www.octoparse.com/pricing"
+
+
+def _proxy_options(command: argparse.ArgumentParser, *, turn: bool = False) -> None:
+    group = command.add_mutually_exclusive_group()
+    group.add_argument("--country", metavar="CODE",
+                       help="paid proxy location from locations; additional traffic charges apply")
+    if turn:
+        group.add_argument("--no-proxy", action="store_true",
+                           help="stop using the paid proxy for subsequent requests")
+    command.add_argument("--confirm-proxy-fees", metavar="CODE",
+                         help="explicitly accept additional traffic charges for this task and country")
 
 
 def parser() -> argparse.ArgumentParser:
@@ -56,27 +70,51 @@ def parser() -> argparse.ArgumentParser:
     auth.add_argument("--language", default="en")
     auth.add_argument("--stdin", action="store_true", help="read one key from a private input pipe")
     commands.add_parser("auth-clear", help="remove the locally stored API key")
+    places = commands.add_parser("locations", help="list available paid proxy locations")
+    places.add_argument("--language", default="en")
+    view = commands.add_parser("view", help="read existing task data without changing the task or monitor")
+    origin = view.add_mutually_exclusive_group(required=True)
+    origin.add_argument("--task-id", help="read across the task's data lots")
+    origin.add_argument("--state", type=Path, help="read the current run's lot")
+    view.add_argument("--lot-no", help="read only this specific data lot")
+    view.add_argument("--limit", type=int, default=5, help="sample size from 1 to 10")
+    view.add_argument("--offset", type=int, default=0, help="nextOffset returned by an earlier view")
     begin = commands.add_parser("start", help="create one Dataset task")
     begin.add_argument("--spec", type=Path, required=True)
     begin.add_argument("--state", type=Path, required=True)
     begin.add_argument("--output", type=Path, required=True)
+    for command in (plan, begin):
+        command.add_argument("--no-proxy-advice", action="store_true",
+                             help="skip optional regional proxy suggestions, keeping fee checks")
+    _proxy_options(begin)
     export = commands.add_parser(
-        "export", help="write cached run data to a CSV, JSONL, or JSON file"
+        "export", help="save cached rows or a task's available data to CSV, JSONL or JSON"
     )
-    export.add_argument("--state", type=Path, required=True)
+    source = export.add_mutually_exclusive_group(required=True)
+    source.add_argument("--state", type=Path, help="export the local cache offline")
+    source.add_argument("--task-id", help="read available raw rows across all lots, even after failure")
     export.add_argument("--output", type=Path, required=True)
     export.add_argument("--overwrite", action="store_true")
-    for name in ("status", "resume", "reply", "cancel"):
+    for name in ("status", "resume", "reply", "steer", "turns", "cancel"):
         command = commands.add_parser(name)
         command.add_argument("--state", type=Path, required=True)
-        if name == "reply":
-            command.add_argument("--message", required=True)
+        if name in ("reply", "steer"):
+            command.add_argument("--message", required=name == "reply", default="")
+            command.add_argument("--add-field", action="append", default=[], help="add a field to export")
+            command.add_argument("--target-count", type=int, help="explicitly revise the distinct row target")
+            _proxy_options(command, turn=True)
         if name == "resume":
             command.add_argument("--timeout", type=int, default=1800)
             command.add_argument("--interval", type=int, default=10)
             command.add_argument("--stream", action=argparse.BooleanOptionalAction, default=True,
                                  help="emit progress on stderr while polling status (default on)")
+            command.add_argument("--preview", action="store_true",
+                                 help="show the first 10 distinct rows, then only counts on stderr")
     return result
+
+
+def _progress(event: dict) -> None:
+    print(json.dumps(event), file=sys.stderr, flush=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -84,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.command == "plan":
             spec = load_spec(args.spec)
+            if not args.no_proxy_advice and (notice := planning_advice(spec)):
+                _progress(notice)
             _print({
                 "status": "ready", "source": spec.source, "subject": spec.subject,
                 "targetCount": spec.target_count, "fields": spec.fields,
@@ -172,7 +212,7 @@ def main(argv: list[str] | None = None) -> int:
             clear_api_key()
             _print({"status": "cleared", "message": "Local credential file removed"})
             return 0
-        if args.command == "export":
+        if args.command == "export" and args.state:
             _print(export_cached(args.state, args.output, overwrite=args.overwrite))
             return 0
         key = load_api_key()
@@ -184,39 +224,85 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         locale = "zh-CN"
         if args.command == "start":
-            locale = load_spec(args.spec).locale
-        elif args.command != "doctor":
+            spec = load_spec(args.spec)
+            locale = spec.locale
+        elif args.command == "locations":
+            locale = args.language
+        elif args.command not in ("doctor", "view", "export"):
             locale = read_state(args.state)["spec"].get("locale", "zh-CN")
         client = OctoparseClient(key, locale=locale)
+        if args.command == "export":
+            _print(export_task(client, args.task_id, args.output, overwrite=args.overwrite))
+            return 0
+        if args.command == "view":
+            state = read_state(args.state) if args.state else None
+            _print(view_data(client, task_id=args.task_id, state=state, lot_no=args.lot_no,
+                             offset=args.offset, limit=args.limit))
+            return 0
         if args.command == "doctor":
             client.check_auth()
             _print({"status": "ready", "message": "API key accepted"})
             return 0
         if args.command == "start":
-            _print(_summary(start(client, args.spec, args.state, args.output)))
+            notice = None if args.country or args.no_proxy_advice else planning_advice(spec)
+            if notice and not args.state.exists():
+                _progress(notice)
+            _print(_summary(start(client, args.spec, args.state, args.output, country=args.country,
+                                  confirm_proxy_fees=args.confirm_proxy_fees,
+                                  skip_advice=args.no_proxy_advice or bool(notice))))
+            return 0
+        if args.command == "locations":
+            _print({"status": "ready", "locations": locations(client),
+                    "message": "Selecting a proxy country incurs additional traffic charges."})
+            return 0
+        if args.command == "turns":
+            task = read_state(args.state).get("taskId")
+            if not task:
+                raise ValueError("no confirmed task ID")
+            _print({"status": "ready", "taskId": task, "turns": delivery_log(client, task)})
             return 0
         if args.command == "status":
-            _print(_summary(refresh(client, args.state)))
+            state = refresh(client, args.state)
+            report_outcome(state, args.state, _progress)
+            _print(_summary(state))
             return 0
-        if args.command == "reply":
-            _print(_summary(send_reply(client, args.state, args.message)))
+        if args.command in ("reply", "steer"):
+            _print(_summary(send_reply(client, args.state, args.message, country=args.country,
+                                       no_proxy=args.no_proxy, confirm_proxy_fees=args.confirm_proxy_fees,
+                                       add_fields=tuple(args.add_field), target_count=args.target_count,
+                                       steer=args.command == "steer")))
             return 0
         if args.command == "cancel":
             _print(_summary(cancel(client, args.state)))
             return 0
         if args.timeout < 0 or args.interval < 1:
             raise ValueError("timeout must be >= 0 and interval must be >= 1")
-        def report(event: dict) -> None:
-            print(json.dumps(event), file=sys.stderr, flush=True)
-
-        state = resume(client, args.state, args.timeout, args.interval, report if args.stream else None)
+        state = resume(client, args.state, args.timeout, args.interval, _progress if args.stream else None,
+                       preview=_progress if args.preview else None)
         _print(_summary(state))
         return 0
-    except (ApiError, TransportError, CredentialError, SpecError, StateError, WorkflowError, ExportError, ValueError) as exc:
+    except ProxyConfirmation as exc:
+        _print({"status": "needs_proxy_confirmation", "country": exc.country, "message": str(exc)})
+        return 2
+    except (ApiError, TransportError, CredentialError, SpecError, StateError, WorkflowError, ExportError,
+            ValueError, OSError) as exc:
         result: dict[str, Any] = {"status": "error", "message": str(exc)}
+        if args.command in ("resume", "status", "cancel") and args.state.is_file():
+            try:
+                saved = read_state(args.state)
+                if saved.get("exportStatus") == "interrupted":
+                    result = {**_summary(saved), **result}
+            except StateError:
+                pass
+        if args.command in ("reply", "steer") and args.state.is_file():
+            try:
+                if read_state(args.state)["status"] == "reply_unknown":
+                    result.update(status="reply_unknown", message="Check status and turns before retrying.")
+            except (StateError, KeyError):
+                pass
         if isinstance(exc, ApiError):
             result.update(httpStatus=exc.status, errorCode=exc.code, requestId=exc.request_id)
-            if exc.status in (400, 422):
+            if args.command != "view" and exc.status in (400, 422):
                 result["pricingUrl"] = PRICING_URL
         _print(result)
         return 1
@@ -224,7 +310,8 @@ def main(argv: list[str] | None = None) -> int:
 
 def _summary(state: dict[str, Any]) -> dict[str, Any]:
     spec = state.get("spec", {})
-    return {
+    written = state.get("jsonlPath") or state.get("status") in ("complete", "partial")
+    summary = {
         "status": state.get("status"),
         "agentStage": state.get("agentStage"),
         "taskId": state.get("taskId"),
@@ -235,11 +322,18 @@ def _summary(state: dict[str, Any]) -> dict[str, Any]:
         "uniqueCount": state.get("uniqueCount"),
         "savedCount": state.get("savedCount"),
         "missingFields": state.get("missingFields"),
-        "outputPath": state.get("outputPath") if state.get("status") in ("complete", "partial") else None,
+        "outputPath": state.get("outputPath") if written else None,
         "jsonlPath": state.get("jsonlPath"),
         "agentMessage": state.get("agentMessage"),
         "failureKind": state.get("failureKind"),
     }
+    for key in ("proxyCountry", "lastTurnId", "turnStage", "originalTargetCount",
+                "exportScope", "exportStatus", "exportError"):
+        if key in state:
+            summary[key] = state[key]
+    if "pendingTurn" in state:
+        summary["requestedCountry"] = state["pendingTurn"]["country"]
+    return summary
 
 
 def _print(value: dict[str, Any]) -> None:

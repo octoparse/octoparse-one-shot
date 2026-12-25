@@ -1,6 +1,6 @@
 {
   "name": "octoparse-one-shot",
-  "version": "0.5.1",
+  "version": "0.9.0",
   "description": "Need product reviews, prices, or business listings? Describe them in chat, and Octoparse collects them into a CSV or JSON file.",
   "author": { "name": "Octoparse" }
 }

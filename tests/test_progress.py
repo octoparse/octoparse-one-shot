@@ -192,7 +192,8 @@ class ProgressTests(unittest.TestCase):
 
     def test_real_http_reports_before_eof_then_exports_from_confirmed_status(self):
         # Hold the response open until the foreground has received the first event.
-        seen, done, release = Event(), Event(), Event()
+        seen, sample_seen, done, release = Event(), Event(), Event(), Event()
+        samples = []
         requests = []
 
         class Handler(BaseHTTPRequestHandler):
@@ -209,7 +210,7 @@ class ProgressTests(unittest.TestCase):
                     self.wfile.write(b": ping\n\ndata: " + json.dumps(
                         event(1, "ToolStarted", tool_name="browse")).encode() + b"\n\n")
                     self.wfile.flush()
-                    if seen.wait(3):
+                    if seen.wait(3) and sample_seen.wait(3):
                         done.set()
                         self.wfile.write(b"data: " + json.dumps(event(2, "TurnCompleted")).encode() + b"\n\n")
                         self.wfile.flush()
@@ -220,7 +221,10 @@ class ProgressTests(unittest.TestCase):
                 elif path.endswith("/events/history"):
                     result = {"events": []}
                 elif path.endswith("/executions"):
-                    result = [{"dataLot": {"lotNo": "1", "endedAt": "2026-01-01T00:00:00Z"}}]
+                    lot = {"lotNo": "1"}
+                    if done.is_set():
+                        lot["endedAt"] = "2026-01-01T00:00:00Z"
+                    result = [{"dataLot": lot}]
                 elif path.endswith("/data"):
                     result = {"offset": 1, "restTotal": 0, "data": [{"id": "one"}]}
                 else:
@@ -234,6 +238,10 @@ class ProgressTests(unittest.TestCase):
             if update.get("type") == "ToolStarted":
                 seen.set()
 
+        def preview(update):
+            samples.append(update)
+            sample_seen.set()
+
         output = self.file.with_name("rows.csv")
         self.state["spec"].update(schemaVersion=1, source="Example", subject="Item", recordType="rows",
                                   scope="public", sort="latest", fields=["id"], dedupeKeys=["id"],
@@ -245,11 +253,15 @@ class ProgressTests(unittest.TestCase):
                 patch.dict(os.environ, {"no_proxy": "127.0.0.1"}):
             Thread(target=server.serve_forever, daemon=True).start()
             try:
-                result = resume(OctoparseClient("test-only-key"), self.file, 6, 20, record)
+                result = resume(OctoparseClient("test-only-key"), self.file, 6, 20, record,
+                                preview=preview)
             finally:
                 release.set()
                 server.shutdown()
         self.assertEqual([x["type"] for x in self.updates], ["ToolStarted", "TurnCompleted"])
+        self.assertEqual([x["source"] for x in samples], ["data"])
+        self.assertEqual(samples[0]["rows"], [{"id": "one"}])
+        self.assertEqual(requests.count("/v2/tasks/t/data"), 2)
         self.assertEqual(requests.count("/v2/tasks/t/cloud-agent/status"), 2)
         self.assertEqual(result["status"], "partial")
         self.assertEqual(result["spec"]["targetCount"], 15)

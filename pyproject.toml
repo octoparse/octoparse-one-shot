@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "octoparse-one-shot"
-version = "0.5.1"
+version = "0.9.0"
 description = "Need reviews, prices, or listings? Describe them in chat and get a CSV or JSON file"
 requires-python = ">=3.11"
 license = { text = "MIT" }

@@ -4,18 +4,22 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .client import ApiError
+from .advice import access_reason
+from .client import ApiError, TransportError
 from .events import history, latest_message
-from .export import download_pages, export_rows
+from .export import ExportError, download_pages, export_rows
 from .spec import CollectionSpec, load_spec
-from .state import read_state, write_state
+from .state import read_state, state_lock, write_state
+from .turns import choose_country, reconcile, send_reply as send_reply
 
 
 class WorkflowError(RuntimeError):
     pass
 
 
-def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> dict[str, Any]:
+def start(client: Any, spec_path: Path, state_path: Path, output_path: Path, *,
+          country: str | None = None, confirm_proxy_fees: str | None = None,
+          skip_advice: bool = False) -> dict[str, Any]:
     spec = load_spec(spec_path)
     if state_path.exists():
         raise WorkflowError("state file already exists; use resume instead of creating another task")
@@ -23,6 +27,7 @@ def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> 
     prompt = spec.prompt()
     if len(prompt) > 100_000:
         raise WorkflowError("collection prompt exceeds the Octoparse limit of 100000 characters")
+    selected = choose_country(client, country, confirm_proxy_fees)
     raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
     state = {
         "stateVersion": 1,
@@ -36,9 +41,17 @@ def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> 
         "nextOffset": 0,
         "downloadComplete": False,
     }
-    write_state(state_path, state)
+    if selected:
+        state["proxyCountry"] = selected
+    if skip_advice:
+        state["proxyAdviceHandled"] = True
+    with state_lock(state_path):
+        if state_path.exists():
+            raise WorkflowError("state file already exists; use resume instead of creating another task")
+        write_state(state_path, state)
     try:
-        response = client.create_dataset(title=title, prompt=prompt)
+        response = client.create_dataset(title=title, prompt=prompt,
+                                         **({"country": selected} if selected else {}))
     except Exception as exc:
         state["status"] = "creation_rejected" if isinstance(exc, ApiError) and exc.status < 500 else "creation_unknown"
         write_state(state_path, state)
@@ -55,11 +68,18 @@ def start(client: Any, spec_path: Path, state_path: Path, output_path: Path) -> 
 
 
 def refresh(client: Any, state_path: Path) -> dict[str, Any]:
+    with state_lock(state_path):
+        return _refresh(client, state_path)
+
+
+def _refresh(client: Any, state_path: Path) -> dict[str, Any]:
     state = read_state(state_path)
     if not state.get("taskId"):
         raise WorkflowError("creation outcome is unknown; inspect Octoparse before retrying")
-    if state["status"] in ("complete", "partial", "cancelled"):
+    if state["status"] in ("complete", "partial"):
         return state
+    if state["status"] in ("failed", "cancelled", "empty"):
+        return _recover(client, state_path, state)
     if state.get("lotNo"):
         return _finish_export(client, state_path, state)
     result = client.status(state["taskId"])
@@ -67,14 +87,20 @@ def refresh(client: Any, state_path: Path) -> dict[str, Any]:
         raise WorkflowError("status response is not an object")
     stage = result.get("stage")
     state["agentStage"] = stage
+    if stage in ("Failed", "Cancelled"):
+        state.pop("pendingTurn", None)
+        state["status"] = "failed" if stage == "Failed" else "cancelled"
+        state["failureKind"] = result.get("failureKind")
+        state.pop("siteAccessReason", None)
+        if stage == "Failed" and (reason := access_reason(result.get("failureMessage"))):
+            state["siteAccessReason"] = reason
+        return _recover(client, state_path, state)
+    if not reconcile(client, state, result):
+        write_state(state_path, state)
+        return state
     if stage == "Answered":
         state["status"] = "waiting_for_user"
         state["agentMessage"] = latest_message(history(client, state["taskId"]))
-        write_state(state_path, state)
-        return state
-    if stage in ("Failed", "Cancelled"):
-        state["status"] = "failed" if stage == "Failed" else "cancelled"
-        state["failureKind"] = result.get("failureKind")
         write_state(state_path, state)
         return state
     if stage != "Completed":
@@ -82,7 +108,7 @@ def refresh(client: Any, state_path: Path) -> dict[str, Any]:
         write_state(state_path, state)
         return state
     executions = client.executions(state["taskId"])
-    items = _executions(executions)
+    items = execution_list(executions)
     if not items:
         state["status"] = "waiting_for_data_lot"
         write_state(state_path, state)
@@ -91,8 +117,7 @@ def refresh(client: Any, state_path: Path) -> dict[str, Any]:
     lot = latest.get("dataLot")
     if not lot:
         state["status"] = "empty"
-        write_state(state_path, state)
-        return state
+        return _recover(client, state_path, state)
     if not isinstance(lot, dict):
         raise WorkflowError("invalid dataLot in execution")
     if not lot.get("endedAt"):
@@ -100,44 +125,61 @@ def refresh(client: Any, state_path: Path) -> dict[str, Any]:
         write_state(state_path, state)
         return state
     if not lot.get("lotNo"):
-        raise WorkflowError("finished dataLot has no lotNo")
+        state["status"] = "empty"
+        return _recover(client, state_path, state)
     state["lotNo"] = str(lot["lotNo"])
     state["status"] = "exporting"
     write_state(state_path, state)
     return _finish_export(client, state_path, state)
 
 
-def send_reply(client: Any, state_path: Path, message: str) -> dict[str, Any]:
-    state = read_state(state_path)
-    if state["status"] != "waiting_for_user":
-        raise WorkflowError("task is not waiting for a reply")
-    if not message.strip():
-        raise WorkflowError("reply must not be empty")
-    state["status"] = "reply_unknown"
-    write_state(state_path, state)
-    result = client.reply(state["taskId"], message.strip())
-    state["turnId"] = result.get("turnId") if isinstance(result, dict) else None
-    state["agentMessage"] = None
-    state["status"] = "running"
-    write_state(state_path, state)
-    return state
-
-
 def cancel(client: Any, state_path: Path) -> dict[str, Any]:
-    state = read_state(state_path)
-    if not state.get("taskId"):
-        raise WorkflowError("task has no confirmed taskId")
-    client.cancel(state["taskId"])
-    return refresh(client, state_path)
+    with state_lock(state_path):
+        state = read_state(state_path)
+        if not state.get("taskId"):
+            raise WorkflowError("task has no confirmed taskId")
+        client.cancel(state["taskId"])
+        return _refresh(client, state_path)
+
+
+def _recover(client: Any, state_path: Path, state: dict[str, Any]) -> dict[str, Any]:
+    """An unsuccessful end can leave rows even without a finalized data lot."""
+    if state.get("exportStatus") == "exported":
+        return state
+    if not state.get("outputPath"):
+        write_state(state_path, state)
+        return state
+    if state.get("exportScope") != "task" or state.get("exportStatus") == "empty":
+        # A lot-specific cursor cannot be used for a task-wide read.
+        state.update(exportScope="task", lotNo=None, pageIndex=0, nextOffset=0,
+                     downloadComplete=False)
+        state.pop("exportStatus", None)
+        write_state(state_path, state)
+    return _finish_export(client, state_path, state)
 
 
 def _finish_export(client: Any, state_path: Path, state: dict[str, Any]) -> dict[str, Any]:
     spec = CollectionSpec.from_dict(state["spec"])
-    download_pages(client, state_path, state)
+    try:
+        download_pages(client, state_path, state)
+    except (ApiError, TransportError, ExportError, TimeoutError) as exc:
+        state["exportStatus"] = "interrupted" if state.get("pageIndex") else "unavailable"
+        state["exportError"] = exc.code if isinstance(exc, ApiError) else type(exc).__name__
+        write_state(state_path, state)
+        if state.get("pageIndex"):
+            export_rows(state_path, state, spec)
+        if state.get("exportScope") == "task":
+            return state
+        raise
+    state.pop("exportError", None)
+    if state.pop("emptyLot", False):
+        # A closed, empty final lot can follow an earlier execution with data.
+        state["status"] = "empty"
+        return _recover(client, state_path, state)
     return export_rows(state_path, state, spec)
 
 
-def _executions(result: Any) -> list[dict[str, Any]]:
+def execution_list(result: Any) -> list[dict[str, Any]]:
     if isinstance(result, list):
         items = result
     elif isinstance(result, dict):

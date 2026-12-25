@@ -6,6 +6,7 @@ __pycache__/
 .env
 .env.*
 *.state.json
+*.state.json.lock
 *.state.json.pages/
 *.jsonl
 *.csv
